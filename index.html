@@ -858,7 +858,7 @@ setInterval(()=>{if(!me||!loaded)return;const extra=PROJ0.filter(x=>!['Work','Br
   if(JSON.stringify(extra)!==JSON.stringify(prefs.projects||[])||sd!==(prefs.sound!==false)){prefs.projects=extra;prefs.sound=sd;savePrefs()}},3000);
 /* ---------- auth screen ---------- */
 let amode='in';
-function showAuth(m){amode=m;$('#auth').hidden=false;const t={in:['Welcome back','Sign in to your planner.','Sign in','Create an account'],up:['Create your account','Invite-only: use the email Vrushabh added for you.','Create account','I already have an account'],
+function showAuth(m){amode=m;$('#auth').hidden=false;const t={in:['Welcome back','Sign in to your planner.','Sign in','Create an account'],up:['Create your account','Free — just an email and a password.','Create account','I already have an account'],
   forgot:['Reset your password','We’ll email you a link to set a new one.','Send reset link','Back to sign in'],reset:['Set a new password','Choose a password with at least 8 characters.','Save new password','']}[m];
   $('#atitle').textContent=t[0];$('#asub').textContent=t[1];$('#ago').textContent=t[2];$('#aswitch').textContent=t[3];$('#aswitch').hidden=!t[3];
   $('#aemw').hidden=m=='reset';$('#apww').hidden=m=='forgot';$('#aforgot').hidden=m!='in';$('#apw').autocomplete=m=='in'?'current-password':'new-password';amsg('');setTimeout(()=>(m=='reset'?$('#apw'):$('#aem')).focus(),50)}
@@ -873,7 +873,7 @@ $('#aform').addEventListener('submit',async e=>{e.preventDefault();const em=$('#
       if(!data.session){amsg('Almost there — check your inbox (and spam) for a confirmation link, then sign in.','ok');showAuthKeep()}}
     else if(amode=='forgot'){const{error}=await SB.auth.resetPasswordForEmail(em,{redirectTo:back});if(error)throw error;amsg('If that email has an account, a reset link is on its way.','ok')}
     else{const{error}=await SB.auth.updateUser({password:pw});if(error)throw error;$('#auth').hidden=true;toast('Password updated')}}
-  catch(err){const m=String(err.message||err);amsg(/database error|invite/i.test(m)?'That email isn’t on the invite list yet — ask Vrushabh to add it.':/invalid login/i.test(m)?'Wrong email or password.':/not confirmed/i.test(m)?'Please confirm your email first — check your inbox.':m,'err')}
+  catch(err){const m=String(err.message||err);amsg(/already registered/i.test(m)?'That email already has an account — sign in instead.':/invalid login/i.test(m)?'Wrong email or password.':/not confirmed/i.test(m)?'Please confirm your email first — check your inbox.':m,'err')}
   finally{btn.disabled=false}});
 function showAuthKeep(){}
 SB.auth.onAuthStateChange((ev,session)=>{if(ev=='PASSWORD_RECOVERY'){showAuth('reset');return}
