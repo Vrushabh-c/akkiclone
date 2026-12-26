@@ -95,6 +95,7 @@ kbd{font:400 10.5px Inter,sans-serif;background:var(--line);color:var(--mut);bor
 .blk.drop{box-shadow:inset 0 0 0 2px var(--c)}.blk.drop::after{content:"＋ Add inside";position:absolute;right:6px;bottom:3px;font-size:10px;font-weight:500;color:var(--c);background:var(--pan);padding:0 4px;border-radius:2px}
 .slist:empty{display:none}.blk .ttl{display:flex;align-items:center;gap:4px}.blk .ttl svg{width:11px;height:11px;flex:none}
 .app.st #qa{display:none}
+.task.kidrow{margin-left:22px;position:relative}.task.kidrow::before{content:'';position:absolute;left:-12px;top:-4px;bottom:50%;width:8px;border-left:1.5px solid var(--line);border-bottom:1.5px solid var(--line);border-bottom-left-radius:4px}
 #mods .nav[data-v=today] svg{color:#6d5efc}#mods .nav[data-v=upcoming] svg{color:#2f7be5}#mods .nav[data-v=board] svg{color:#e8590c}#mods .nav[data-v=done] svg{color:#1f9d55}#mods .nav[data-v=stats] svg{color:#0d9488}#openNotes svg{color:#d99a00}#openCmd svg{color:#8b5cf6}
 .ugrp{border-radius:6px;transition:background-color .12s}.ugrp.drop{background:color-mix(in srgb,var(--acc) 8%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--acc) 40%,transparent)}.udrop{font-size:12px;color:var(--mut);padding:8px 10px;margin:2px 0 8px;border:1px dashed var(--line);border-radius:6px;text-align:center}
 .dhead{display:flex;justify-content:flex-end;margin:0 0 6px}.delall{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--pan);border-radius:6px;padding:5px 10px;font:inherit;font-size:12px;color:var(--red,#e5484d);cursor:pointer}.delall svg{width:14px;height:14px}.delall:hover{background:color-mix(in srgb,#e5484d 8%,var(--pan))}.delall.arm{background:#e5484d;color:#fff;border-color:#e5484d}
@@ -392,7 +393,12 @@ function renderStats(){
    <p class="snote">Counts tasks with a date (tasks inside slots included). Tasks with no date aren’t counted.</p></div>`}
 function renderList(){items.forEach(i=>{if(i.someday)i.someday=false});const tasks=items.filter(listable);let h='';
   const PV=view.startsWith('p:')?view.slice(2):null;$('#vTitle').textContent=PV?'✦ '+PV:MODS[view].l;if(view=='board'){renderBoard();return}
-  if(PV){const a=tasks.filter(i=>i.project==PV&&!i.done);h=section('Scheduled',a.filter(i=>i.date).sort((x,y)=>x.date.localeCompare(y.date)))+section('No date',a.filter(i=>!i.date))||`<div class="empty">✦<b>No open tasks in ${esc(PV)}</b>Add one above — it’s tagged automatically.</div>`}
+  if(PV){const blocks=items.filter(i=>i.type!='task'&&i.project==PV&&!i.done),inB=new Set(blocks.flatMap(b=>kids(b).map(k=>k.id)));
+    const loose=items.filter(i=>i.type=='task'&&i.project==PV&&!i.done&&!inB.has(i.id)&&!(i.slotId&&items.find(b=>b.id==i.slotId)?.project==PV));
+    const sched=[...blocks.filter(b=>b.date),...loose.filter(i=>i.date)].sort((x,y)=>x.date.localeCompare(y.date)||(x.start??9999)-(y.start??9999));
+    const rows=sched.map(i=>i.type=='task'?row(i):row(i)+kids(i).filter(k=>!k.done).map(k=>row(k).replace('class="task','class="task kidrow')).join('')).join('');
+    const nod=[...blocks.filter(b=>!b.date),...loose.filter(i=>!i.date)];const nk=blocks.reduce((n,b)=>n+kids(b).filter(k=>!k.done).length,0);
+    h=(sched.length?`<div class="sec"><span>Scheduled<span class="n">${sched.length+nk}</span></span><span class="n">${fmtDur(sched.reduce((a,b)=>a+(b.type=='task'?b.dur:0),0)+blocks.reduce((a,b)=>a+kids(b).filter(k=>!k.done).reduce((x,k)=>x+k.dur,0),0))}</span></div>`+rows:'')+section('No date',nod)||`<div class="empty">✦<b>Nothing open in ${esc(PV)}</b>Add a task above — it’s tagged automatically. Slots and events tagged ${esc(PV)} show here too.</div>`}
   else if(view=='today')h=section('Overdue',tasks.filter(i=>i.date&&i.date<T&&!i.done),'od')+section('Scheduled on calendar',tasks.filter(i=>i.date==T&&(i.start!=null||i.slotId)&&!i.done))+section('Today',tasks.filter(i=>i.date==T&&i.start==null&&!i.slotId&&!i.done));
   else if(view=='someday'){const a=tasks.filter(i=>i.someday&&!i.done);h=a.length?section('Someday',a):`<div class="empty">☁<b>Someday is empty.</b>Park ideas here — drag a task onto the Someday icon, or use Someday in a task card.</div>`}
   else if(view=='stats')h=renderStats();
@@ -800,7 +806,7 @@ MODS.board={l:'Horizon',k:'H',ic:'<rect x="3" y="4" width="5" height="16" rx="1"
 const ORDER=Object.keys(MODS);let mods=['today','upcoming','board','done','stats'];
 function renderRail(cnt={}){$('#mods').innerHTML=mods.map(m=>`<div class="navw"><button class="nav${view==m?' on':''}" data-v="${m}" title="${MODS[m].l} (${MODS[m].k})">${NI(MODS[m].ic)}${MODS[m].l}${cnt[m]?`<span class="badge">${cnt[m]}</span>`:''}</button></div>`).join('');
   const pc=pcol;
-  $('#mods').insertAdjacentHTML('beforeend',`<div class="pjs"><h3>Projects</h3>${projects().map(x=>{const n=items.filter(i=>i.project==x&&!i.done&&i.type=='task').length;return `<button class="nav${view=='p:'+x?' on':''}" data-v="p:${esc(x)}" style="--c:${pc(x)}"><i></i>${esc(x)}${n?`<span class="badge" style="background:var(--line);color:var(--mut)">${n}</span>`:''}</button>`}).join('')}<input id="npj" placeholder="+ New project ↵"></div>`);
+  $('#mods').insertAdjacentHTML('beforeend',`<div class="pjs"><h3>Projects</h3>${projects().map(x=>{const bl=items.filter(i=>i.type!='task'&&i.project==x&&!i.done),n=items.filter(i=>i.type=='task'&&!i.done&&(i.project==x||bl.some(b=>b.id==i.slotId))).length+bl.length;return `<button class="nav${view=='p:'+x?' on':''}" data-v="p:${esc(x)}" style="--c:${pc(x)}"><i></i>${esc(x)}${n?`<span class="badge" style="background:var(--line);color:var(--mut)">${n}</span>`:''}</button>`}).join('')}<input id="npj" placeholder="+ New project ↵"></div>`);
 }
 $('#mods').addEventListener('keydown',e=>{if(e.target.id=='npj'&&e.key=='Enter'&&e.target.value.trim()){const x=e.target.value.trim();PROJ0.push(x);go('p:'+x,1)}});
 function setRail(w,anim){const a=$('.app');w=Math.max(62,Math.min(280,w));a.style.setProperty('--rw',w+'px');a.classList.toggle('wide',w>130)}
@@ -915,11 +921,19 @@ $('#focus').addEventListener('click',e=>{const a=e.target.closest('[data-f]')?.d
   if(a=='open'&&it&&e.target.closest('[data-f]').dataset.f=='open')openCard(it,$('#focus'))});
 setInterval(()=>{if(focus.running&&focus.end-Date.now()<=0&&!focus.rang){focus.rang=true;ding();setTimeout(ding,400);const it=items.find(i=>i.id==focus.id);toast(`Time’s up${it?': '+it.title:''}`)}renderFocus()},1000);
 /* ---------- keyboard shortcuts ---------- */
+let hoverId=null;document.addEventListener('mouseover',e=>{const t=e.target.closest('.task[data-id],.blk[data-id]:not(.draftb):not(.ghost)');hoverId=t?+t.dataset.id:null});
+function delKey(){
+  if(childPop){const db=childPop.querySelector('[data-a=del]');if(db){db.click();return true}return false}
+  if(popEl){if(draft)return false;const db=popEl.querySelector('.card [data-a=del]');if(db){db.click();return true}return false}
+  const id=hoverId??sel,it=items.find(i=>i.id===id);if(!it)return false;sel=it.id;
+  const snap=JSON.stringify(items),ks=it.type!='task'?kids(it):[];ks.forEach(x=>{x.slotId=null;x.start=null});items=items.filter(x=>x!==it);sel=null;hoverId=null;render();
+  toast(`Deleted “${it.title||'(No title)'}”${ks.length?` — kept its ${ks.length} task${ks.length>1?'s':''}`:''}`,()=>{items=JSON.parse(snap);render()});return true}
 function delSel(){const ae=document.activeElement;if(popEl||childPop||$('.scrim')||(ae&&ae!==document.body&&!ae.matches('.task,.blk')))return;const it=items.find(i=>i.id===sel);if(!it)return;
   const snap=JSON.stringify(items),ks=it.type!='task'?kids(it):[];ks.forEach(x=>{x.slotId=null;x.start=null});items=items.filter(x=>x!==it);sel=null;render();toast(`Deleted “${it.title}”${ks.length?` — kept its ${ks.length} task${ks.length>1?'s':''}`:''}`,()=>{items=JSON.parse(snap);render()})}
 let addClickAt=0;document.addEventListener('mousedown',e=>{const r=e.target.closest('.badd,.sadd,#qa');if(!r)return;addClickAt=Date.now();if(e.target.closest('input,button,.chip'))return;e.preventDefault();r.querySelector('input')?.focus()},true);
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()=='k'){e.preventDefault();openCmd();return}
   if(e.key=='Escape'){closePop();document.activeElement.blur();return}
+  if((e.key=='Backspace'||e.key=='Delete')&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.target.closest('input,textarea,select,[contenteditable],[role=textbox]')&&!$('.scrim')){if(delKey()){e.preventDefault();return}}
   if(e.target.closest('input,textarea,select,[contenteditable],[role=textbox]')||(e.target.closest('button,a,[role=button]')&&['backspace','delete',' ','enter'].includes(e.key.toLowerCase()))||e.metaKey||e.ctrlKey||e.altKey||$('.scrim')||popEl||childPop)return;const k=e.key.toLowerCase();
   if(Date.now()-addClickAt<300&&!['escape'].includes(k))return;
   const map={i:()=>go('inbox',1),t:()=>go('today',1),u:()=>go('upcoming',1),h:()=>go('board',1),d:()=>go('done',1),g:()=>go('stats',1),n:()=>openNotes(),delete:delSel,backspace:delSel,c:()=>$('#qaIn').focus(),'1':()=>setDays(1),'3':()=>setDays(3),w:()=>setDays(7),m:setMonth,q:setQuarter,'[':()=>$('#tgPanel').click(),']':()=>$('#railT').click(),'/':openCmd,f:()=>{const it=items.find(i=>i.id===sel&&i.type=='task')||nowTask();if(it)focusStart(it,it===nowTask()?Math.max(1,it.start+it.dur-nowMin()):it.dur);else toast('Open a task first, then press F to focus on it')},' ':()=>focusToggle(),p:()=>{const it=items.find(i=>i.id===sel);if(!it)return toast('Open a task first, then press P to set priority');const c=popEl?.querySelector('[data-a=prio]');if(c)return c.click();cyclePrio(it);render();toast(it.prio?`Priority ${PRIO[it.prio].l}`:'Priority cleared')}};
